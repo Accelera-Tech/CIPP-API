@@ -22,7 +22,7 @@ BeforeAll {
     . $FunctionPath
 
     $script:SP = '11111111-2222-3333-4444-555555555555'
-    $script:User = '1eab8a51-cb9e-4d28-9b78-39ffaa82b4b6'
+    $script:User = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
     $script:Graph = 'f1d8b3d7-f99d-42d5-ab21-9222c69f0da2'
 
     function New-Req([hashtable]$Body) {
@@ -108,14 +108,14 @@ Describe 'Invoke-ExecAcceleraEntraAppAccess' {
 
     It 'refuses a scope string carrying anything but permission names' {
         (Invoke-ExecAcceleraEntraAppAccess -Request (New-Req @{ Action = 'CreateGrant'; ClientId = $script:SP; ResourceId = $script:Graph; PrincipalId = $script:User; ConsentType = 'Principal'; Scope = 'User.Read,Mail.Send' })).StatusCode | Should -Be 400
-        (Invoke-ExecAcceleraEntraAppAccess -Request (New-Req @{ Action = 'UpdateGrant'; GrantId = 'qM2-PbASm0OcOMwwm8Ad0dez2PGd-dVCqyGSIsafDaKRVB9E7LZMQJiULRKNMOOy'; Scope = 'User.Read"}' })).StatusCode | Should -Be 400
+        (Invoke-ExecAcceleraEntraAppAccess -Request (New-Req @{ Action = 'UpdateGrant'; GrantId = 'ERERESIiMzNERFVVVVVVVdez2PGd-dVCqyGSIsafDaKqqqqqu7vMzN3d7u7u7u7u'; Scope = 'User.Read"}' })).StatusCode | Should -Be 400
         Should -Invoke New-GraphPOSTRequest -Times 0 -Exactly
     }
 
     It 'deletes a grant by its opaque id and refuses a path in the id' {
-        Invoke-ExecAcceleraEntraAppAccess -Request (New-Req @{ Action = 'DeleteGrant'; GrantId = 'qM2-PbASm0OcOMwwm8Ad0dez2PGd-dVCqyGSIsafDaKRVB9E7LZMQJiULRKNMOOy' }) | Out-Null
+        Invoke-ExecAcceleraEntraAppAccess -Request (New-Req @{ Action = 'DeleteGrant'; GrantId = 'ERERESIiMzNERFVVVVVVVdez2PGd-dVCqyGSIsafDaKqqqqqu7vMzN3d7u7u7u7u' }) | Out-Null
         $script:Call.type | Should -Be 'DELETE'
-        $script:Call.uri | Should -Be 'https://graph.microsoft.com/v1.0/oauth2PermissionGrants/qM2-PbASm0OcOMwwm8Ad0dez2PGd-dVCqyGSIsafDaKRVB9E7LZMQJiULRKNMOOy'
+        $script:Call.uri | Should -Be 'https://graph.microsoft.com/v1.0/oauth2PermissionGrants/ERERESIiMzNERFVVVVVVVdez2PGd-dVCqyGSIsafDaKqqqqqu7vMzN3d7u7u7u7u'
         (Invoke-ExecAcceleraEntraAppAccess -Request (New-Req @{ Action = 'DeleteGrant'; GrantId = '../servicePrincipals/abc' })).StatusCode | Should -Be 400
     }
 

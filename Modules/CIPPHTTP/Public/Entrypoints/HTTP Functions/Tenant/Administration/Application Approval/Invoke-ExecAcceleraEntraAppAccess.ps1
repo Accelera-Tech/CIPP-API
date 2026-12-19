@@ -31,7 +31,7 @@ function Invoke-ExecAcceleraEntraAppAccess {
     $Body = $Request.Body
 
     $GuidPattern = '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$'
-    # A grant id is an opaque base64url string (e.g. qM2-PbASm0Oc...), not a GUID.
+    # A grant id is an opaque base64url string (e.g. ERERESIiMzNE...), not a GUID.
     $GrantIdPattern = '^[A-Za-z0-9_-]{20,128}$'
     # Space-separated delegated scope names only: no quotes, commas, slashes or OData.
     $ScopePattern = '^[A-Za-z0-9._-]{1,120}( [A-Za-z0-9._-]{1,120}){0,49}$'
