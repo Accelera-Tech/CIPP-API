@@ -50,6 +50,17 @@ Describe 'Invoke-ExecAcceleraTenantSecurity' {
         @{ Name = 'consent workflow with no reviewer'; B = @{ Action = 'SetAdminConsentRequest'; Settings = @{ IsEnabled = $true; NotifyReviewers = $true; RemindersEnabled = $true; RequestDurationInDays = 30 } } }
         @{ Name = 'a warning after the sign-out'; B = @{ Action = 'SetSharePointSessionAndAuth'; Settings = @{ IdleSignOut = @{ Enabled = $true; WarnAfterSeconds = 3600; SignOutAfterSeconds = 3300 } } } }
         @{ Name = 'SharePoint sharing changes'; B = @{ Action = 'SetSharePointSessionAndAuth'; Settings = @{ sharingCapability = 'disabled' } } }
+        @{ Name = 'a replaced protected-user list'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ TargetedUsersToProtect = @('Pat Example;pat@contoso.com') } } }
+        @{ Name = 'a list edit with another key'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ ExcludedSenders = @{ Replace = @('a@b.com') } } } }
+        @{ Name = 'an empty list edit'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ ExcludedSenders = @{ Add = @() } } } }
+        @{ Name = 'a wildcard excluded sender'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ ExcludedSenders = @{ Add = @('*@contoso.com') } } } }
+        @{ Name = 'a domain as an excluded sender'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ ExcludedSenders = @{ Add = @('contoso.com') } } } }
+        @{ Name = 'a wildcard excluded domain'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ ExcludedDomains = @{ Add = @('*.contoso.com') } } } }
+        @{ Name = 'a protected user with no address'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ TargetedUsersToProtect = @{ Add = @('Pat Example') } } } }
+        @{ Name = 'an unknown impersonation action'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ TargetedUserProtectionAction = 'quarantine' } } }
+        @{ Name = 'a threshold above 4'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ PhishThresholdLevel = 5 } } }
+        @{ Name = 'a spoof setting'; B = @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Policy'; Settings = @{ EnableSpoofIntelligence = $false } } }
+        @{ Name = 'an anti-phish change with no policy'; B = @{ Action = 'SetAntiPhishPolicy'; Settings = @{ PhishThresholdLevel = 2 } } }
         @{ Name = 'empty settings'; B = @{ Action = 'SetMailTips'; Settings = @{} } }
     ) {
         (Send $B).StatusCode | Should -Be 400
@@ -85,6 +96,26 @@ Describe 'Invoke-ExecAcceleraTenantSecurity' {
         $script:G.body.isLegacyAuthProtocolsEnabled | Should -BeFalse
         $script:G.body.idleSessionSignOut.warnAfterInSeconds | Should -Be 3300
         $script:G.body.idleSessionSignOut.signOutAfterInSeconds | Should -Be 3600
+    }
+    It 'sends one anti-phish change with lists as add/remove edits, never as a replacement' {
+        (Send @{ Action = 'SetAntiPhishPolicy'; Identity = 'Exec Anit Phishing Policy'; Settings = @{
+                    EnableTargetedUserProtection = $true; TargetedUserProtectionAction = 'Quarantine'; PhishThresholdLevel = 2
+                    TargetedUsersToProtect = @{ Add = @('Pat Example;pat@contoso.com') }
+                    ExcludedSenders = @{ Remove = @('old@contoso.com') }
+                } }).StatusCode | Should -Be 200
+        $script:Exo.Count | Should -Be 1
+        $script:Exo[0].cmdlet | Should -Be 'Set-AntiPhishPolicy'
+        $p = $script:Exo[0].p
+        $p.Identity | Should -Be 'Exec Anit Phishing Policy'
+        $p.EnableTargetedUserProtection | Should -BeTrue
+        $p.PhishThresholdLevel | Should -Be 2
+        $p.TargetedUsersToProtect['@odata.type'] | Should -Be '#Exchange.GenericHashTable'
+        , $p.TargetedUsersToProtect.Add | Should -BeOfType [array]
+        $p.TargetedUsersToProtect.Add | Should -Be 'Pat Example;pat@contoso.com'
+        $p.TargetedUsersToProtect.ContainsKey('Remove') | Should -BeFalse
+        $p.ExcludedSenders.Remove | Should -Be 'old@contoso.com'
+        $p.ExcludedSenders.ContainsKey('Add') | Should -BeFalse
+        $p.ContainsKey('ExcludedDomains') | Should -BeFalse
     }
     It 'reports an Exchange failure as an error' {
         Mock New-ExoRequest { throw 'denied' }
