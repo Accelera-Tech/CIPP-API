@@ -31,6 +31,35 @@ function Invoke-ExecAcceleraTenantSecurity {
         return (($Value -is [int] -or $Value -is [long]) -and $Value -ge $Min -and $Value -le $Max)
     }
 
+    # Anti-phishing lists are edited, never replaced: each takes {Add: [...], Remove: [...]} only.
+    # Additions are strict (single addresses and domains, no wildcards); removals take any entry as it is stored.
+    $Mail = "[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+"
+    $ListRules = @{
+        TargetedUsersToProtect = @{ Pattern = "^[^;\x00-\x1f]{1,256};$Mail\z"; Max = 350 }
+        ExcludedSenders        = @{ Pattern = "^$Mail\z"; Max = 1024 }
+        ExcludedDomains        = @{ Pattern = '^(?=.{4,253}\z)([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]\z'; Max = 1024 }
+    }
+    function ConvertTo-ListEdit([string]$Name, $Value) {
+        $Rule = $ListRules[$Name]
+        if ($null -eq $Value -or $Value -is [array] -or $Value -is [string]) { return $null }
+        $Parts = if ($Value -is [System.Collections.IDictionary]) { @($Value.Keys | ForEach-Object { @{ Name = $_; Value = $Value[$_] } }) }
+        else { @($Value.PSObject.Properties | ForEach-Object { @{ Name = $_.Name; Value = $_.Value } }) }
+        $Edit = @{ '@odata.type' = '#Exchange.GenericHashTable' }
+        foreach ($Part in $Parts) {
+            if (@('Add', 'Remove') -cnotcontains $Part.Name -or $Part.Value -isnot [array]) { return $null }
+            $Items = @($Part.Value)
+            if ($Items.Count -gt $Rule.Max) { return $null }
+            foreach ($Item in $Items) {
+                if ($Item -isnot [string] -or [string]::IsNullOrWhiteSpace($Item)) { return $null }
+                if ($Part.Name -ceq 'Add' -and $Item -notmatch $Rule.Pattern) { return $null }
+            }
+            if ($Items.Count) { $Edit[$Part.Name] = $Items }
+        }
+        if ($Edit.Count -eq 1) { return $null }
+        return $Edit
+    }
+    $IsImpersonationAction = { param($v) $v -cin @('NoAction', 'MoveToJmf', 'Quarantine', 'Delete', 'BccMessage', 'Redirect') }
+
     # Action -> cmdlet, whether it targets a named object, and the only settings it accepts.
     $ExoActions = @{
         SetOutboundSpamPolicy     = @{
@@ -47,6 +76,24 @@ function Invoke-ExecAcceleraTenantSecurity {
             Settings = @{
                 QuarantineRetentionPeriod = { param($v) Test-IntRange $v 1 30 }
                 BulkThreshold             = { param($v) Test-IntRange $v 1 9 }
+            }
+        }
+        SetAntiPhishPolicy        = @{
+            Cmdlet = 'Set-AntiPhishPolicy'; Identity = $true
+            Settings = @{
+                EnableTargetedUserProtection        = $IsBool
+                TargetedUsersToProtect              = $null
+                TargetedUserProtectionAction        = $IsImpersonationAction
+                EnableMailboxIntelligenceProtection = $IsBool
+                MailboxIntelligenceProtectionAction = $IsImpersonationAction
+                EnableOrganizationDomainsProtection = $IsBool
+                TargetedDomainProtectionAction      = $IsImpersonationAction
+                ExcludedSenders                     = $null
+                ExcludedDomains                     = $null
+                EnableSimilarUsersSafetyTips        = $IsBool
+                EnableSimilarDomainsSafetyTips      = $IsBool
+                EnableUnusualCharactersSafetyTips   = $IsBool
+                PhishThresholdLevel                 = { param($v) Test-IntRange $v 1 4 }
             }
         }
         SetSharingPolicy          = @{
@@ -120,7 +167,13 @@ function Invoke-ExecAcceleraTenantSecurity {
                 $CmdParams = @{ Role = $Settings.Role; Policy = $Settings.Policy }
             }
         } else {
-            foreach ($Key in $Settings.Keys) { $CmdParams[$Key] = $Settings[$Key] }
+            foreach ($Key in $Settings.Keys) {
+                if ($ListRules.ContainsKey($Key)) {
+                    $Edit = ConvertTo-ListEdit $Key $Settings[$Key]
+                    if (-not $Edit) { return Out-Reject "$Key takes only {Add: [...], Remove: [...]} with accepted entries; a list is never replaced." }
+                    $CmdParams[$Key] = $Edit
+                } else { $CmdParams[$Key] = $Settings[$Key] }
+            }
             if ($CmdParams.ContainsKey('NotifyOutboundSpamRecipients')) { $CmdParams.NotifyOutboundSpamRecipients = @($Settings.NotifyOutboundSpamRecipients) }
         }
         if ($Spec.Identity) {
